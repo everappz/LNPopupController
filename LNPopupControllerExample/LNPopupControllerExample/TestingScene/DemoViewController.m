@@ -164,6 +164,13 @@
 			_barStyleButton.symbolAnimationEnabled = YES;
 		}
 		_barStyleButton.title = nil;
+		
+#if defined(__IPHONE_27_1)
+		if(@available(iOS 27.1, *))
+		{
+			_barStyleButton.axisBehavior = [NSUserDefaults.settingDefaults integerForKey:PopupSettingDuoBarButtonItemAxisBehavior];
+		}
+#endif
 	}
 	
 #if LNPOPUP
@@ -313,10 +320,12 @@
 //	[settings didMoveToParentViewController:self];
 }
 
-//- (UIVerticalBarBehavior)preferredVerticalBarBehavior
-//{
-//	return UIVerticalBarBehaviorDisabled;
-//}
+#if defined(__IPHONE_27_1)
+- (UIVerticalBarBehavior)preferredVerticalBarBehavior
+{
+	return [NSUserDefaults.settingDefaults integerForKey:PopupSettingDuoVerticalBarBehavior];
+}
+#endif
 
 - (void)updateNavigationBarTitlePositionForTraitCollection:(UITraitCollection*)traitCollection
 {
@@ -707,6 +716,38 @@
 			demoVC = [DemoPopupContentViewController new];
 			break;
 	}
+	
+#if defined(__IPHONE_27_1)
+	if(@available(iOS 27.1, *))
+	{
+		if([NSUserDefaults.settingDefaults boolForKey:PopupSettingDuoEmbedContentInArrangementView])
+		{
+			UIOverlayArrangement* overlayArrangement = UIOverlayArrangement.overlayArrangement;
+			overlayArrangement.axes = UIAxisHorizontal;
+			
+			UIOverlayArrangementViewProperties* props = [UIOverlayArrangementViewProperties new];
+			props.edge = NSDirectionalRectEdgeLeading;
+			[overlayArrangement setViewProperties:props forPlacement:UIArrangementViewControllerViewPlacementPrimary];
+			
+			UIArrangementViewController* ar = [PopupArrangementViewController new];
+			[ar updateArrangement:overlayArrangement];
+			
+			[ar setViewController:demoVC forPlacement:UIArrangementViewControllerViewPlacementPrimary];
+			
+			
+			UIViewController* another = [self.storyboard instantiateViewControllerWithIdentifier:@"ScrollingMap"];
+			
+//			UIViewController* another = [self.storyboard instantiateViewControllerWithIdentifier:@"VerticalGroupedPagedScrollingColors"];
+
+//			ScrollingColorsViewController* another = [self.storyboard instantiateViewControllerWithIdentifier:@"ScrollingColors"];
+//			another.isVertical = YES;
+			
+			[ar setViewController:another forPlacement:UIArrangementViewControllerViewPlacementSecondary];
+			
+			demoVC = ar;
+		}
+	}
+#endif
 	
 	self.tabBarController.adjustsTabBarLayoutForPopupBar = [NSUserDefaults.settingDefaults boolForKey:PopupSettingAdjustsTabBarLayout];
 	

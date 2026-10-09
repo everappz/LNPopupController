@@ -1857,7 +1857,7 @@ static void __LNPopupControllerDeeplyEnumerateSubviewsUsingBlock(UIView* view, v
 			
 			[self.popupBar.customBarViewController _userFacing_viewIsAppearing:animated];
 			
-			_LNPopupSupportSetPopupInsetsForViewController(_containerController, self.popupBar, YES, UIEdgeInsetsMake(0, 0, barFrame.size.height - [_containerController _ln_popupOffsetForPopupBar:self.popupBar], 0));
+			_LNPopupSupportSetPopupInsetsForViewController(_containerController, self.popupBar, YES, UIEdgeInsetsMake(0, 0, barFrame.size.height - [_containerController _ln_popupOffsetForPopupBar:self.popupBar] + [_containerController _ln_safeAreaCorrectiveOffset:self.popupBar], 0));
 			
 			if(open)
 			{
@@ -2448,6 +2448,15 @@ id __LNPopupEmptyBlurFilter(void)
 	{
 		[_containerController.view layoutIfNeeded];
 	}
+}
+
+- (void)_popupBarHingeInteractionDidUpdate:(LNPopupBar *)popupBar
+{
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+		[UIView animateWithDuration:0.3 delay:0.0 usingSpringWithDamping:500 initialSpringVelocity:0.0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowAnimatedContent animations:^{
+			[_containerController _ln_layoutPopupBarAndContent];
+		} completion:nil];
+	});
 }
 
 - (void)_popupBarStyleDidChange:(LNPopupBar*)bar
