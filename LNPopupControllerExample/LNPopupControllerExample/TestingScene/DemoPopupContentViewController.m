@@ -3,7 +3,7 @@
 //  LNPopupControllerExample
 //
 //  Created by Léo Natan on 2016-08-06.
-//  Copyright © 2015-2025 Léo Natan. All rights reserved.
+//  Copyright © 2015-2026 Léo Natan. All rights reserved.
 //
 
 #if LNPOPUP
@@ -200,6 +200,14 @@ void LNApplyTitleWithSettings(UIViewController* self)
 		trailing.priority = UILayoutPriorityDefaultHigh;
 		
 		NSLayoutYAxisAnchor* anchorToUse = isCloseButtonHidden ? self.view.safeAreaLayoutGuide.topAnchor : popupContentView.popupCloseButton.bottomAnchor;
+		
+#if defined(__IPHONE_27_1)
+		if(@available(iOS 27.1, *))
+		if(self.traitCollection.verticalBarEdge != UIVerticalBarEdgeUnspecified && popupContentView.effectivePopupCloseButtonPositioning != LNPopupCloseButtonPositioningCenter)
+		{
+			anchorToUse = self.view.safeAreaLayoutGuide.topAnchor;
+		}
+#endif
 		
 		[self.view addSubview:_preferredTransitionView];
 		[NSLayoutConstraint activateConstraints:@[
@@ -501,6 +509,13 @@ void LNApplyTitleWithSettings(UIViewController* self)
 //	return YES;
 	return NO;
 }
+
+#if defined(__IPHONE_27_1)
+- (UIVerticalBarBehavior)preferredVerticalBarBehavior
+{
+	return [NSUserDefaults.settingDefaults integerForKey:PopupSettingDuoVerticalBarBehavior];
+}
+#endif
 
 @end
 

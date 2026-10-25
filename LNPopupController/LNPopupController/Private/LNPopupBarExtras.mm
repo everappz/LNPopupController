@@ -3,7 +3,7 @@
 //  LNPopupController
 //
 //  Created by Léo Natan on 2025-04-07.
-//  Copyright © 2015-2025 Léo Natan. All rights reserved.
+//  Copyright © 2015-2026 Léo Natan. All rights reserved.
 //
 
 #import "LNPopupBar+Private.h"
@@ -184,7 +184,7 @@ static void __setupFunction(void)
 	}
 }
 
-- (UIView*)_viewForBarButtonItem:(UIBarButtonItem*)barButtonItem
++ (UIView*)_viewForBarButtonItem:(UIBarButtonItem*)barButtonItem
 {
 	UIView* itemView = [barButtonItem valueForKey:@"view"];
 	
@@ -205,7 +205,7 @@ static void __setupFunction(void)
 	
 	for(UIBarButtonItem* item in self.items)
 	{
-		UIView* view = [self _viewForBarButtonItem:item];
+		UIView* view = [_LNPopupToolbar _viewForBarButtonItem:item];
 		if(view == nil)
 		{
 			continue;

@@ -3,7 +3,7 @@
 //  LNPopupController
 //
 //  Created by Léo Natan on 2015-08-23.
-//  Copyright © 2015-2025 Léo Natan. All rights reserved.
+//  Copyright © 2015-2026 Léo Natan. All rights reserved.
 //
 
 #import <LNPopupController/LNPopupBar.h>
@@ -190,7 +190,7 @@ extern LNPopupBarStyle _LNPopupResolveBarStyleFromBarStyle(LNPopupBarStyle style
 - (void)forceLayoutOnButtons;
 
 - (BOOL)_isViewDescendantOfToolbarItem:(UIView*)view;
-- (UIView*)_viewForBarButtonItem:(UIBarButtonItem*)barButtonItem;
++(UIView*)_viewForBarButtonItem:(UIBarButtonItem*)barButtonItem;
 
 @end
 

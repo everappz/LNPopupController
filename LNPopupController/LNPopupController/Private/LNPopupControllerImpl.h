@@ -3,7 +3,7 @@
 //  LNPopupController
 //
 //  Created by Léo Natan on 2015-08-23.
-//  Copyright © 2015-2025 Léo Natan. All rights reserved.
+//  Copyright © 2015-2026 Léo Natan. All rights reserved.
 //
 
 #import <UIKit/UIKit.h>
@@ -43,6 +43,8 @@ extern BOOL __LNEnableSlowTransitionsDebug(void);
 @property (nonatomic) LNPopupPresentationState popupControllerPublicState;
 @property (nonatomic) LNPopupPresentationState popupControllerInternalState;
 @property (nonatomic) LNPopupPresentationState popupControllerTargetState;
+
+@property (nonatomic, readonly) BOOL stateAllowsLayout;
 
 @property (nonatomic, weak) id<LNPopupPresentationDelegate> userPopupPresentationDelegate;
 

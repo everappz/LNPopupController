@@ -3,7 +3,7 @@
 //  LNPopupController
 //
 //  Created by Léo Natan on 2015-08-23.
-//  Copyright © 2015-2025 Léo Natan. All rights reserved.
+//  Copyright © 2015-2026 Léo Natan. All rights reserved.
 //
 
 #import "LNPopupControllerImpl.h"
@@ -389,6 +389,11 @@ __attribute__((objc_direct_members))
 	CGFloat percent = [self _percentFromPopupBar];
 	
 	return _ln_smoothstep(0.0, 1.0, percent);
+}
+
+- (BOOL)stateAllowsLayout
+{
+	return self.popupControllerPublicState != self.popupControllerTargetState || self.popupControllerTargetState != LNPopupPresentationStateBarHidden;
 }
 
 - (void)_setContentToState:(LNPopupPresentationState)state
