@@ -13,6 +13,7 @@
 #import "UIScreen+LNPopupSupportPrivate.h"
 #import "_LNPopupBase64Utils.hh"
 #import "_LNPopupCatalystHelper.h"
+#import "LNPopupVerticalBarSupport.h"
 
 #if !TARGET_OS_MACCATALYST
 @implementation _LNPopupContentViewLayoutEmptyController
@@ -22,6 +23,11 @@
 
 - (void)setPreferredVerticalBarBehavior:(UIVerticalBarBehavior)preferredVerticalBarBehavior
 {
+	if(_preferredVerticalBarBehavior == preferredVerticalBarBehavior)
+	{
+		return;
+	}
+	
 	_preferredVerticalBarBehavior = preferredVerticalBarBehavior;
 	
 	[self setNeedsUpdateOfVerticalBarConfiguration];
@@ -31,6 +37,25 @@
 @end
 
 @implementation _LNPopupContentViewLayoutController
+
++ (void)load
+{
+	@autoreleasepool
+	{
+		SEL _effectiveFloatingBarContainerProxySEL = NSSelectorFromString(LNPopupHiddenString("_effectiveFloatingBarContainerProxy"));
+		SEL _floatingBarContainerProxySEL = NSSelectorFromString(LNPopupHiddenString("_floatingBarContainerProxy"));
+		if([UINavigationController instancesRespondToSelector:_effectiveFloatingBarContainerProxySEL] == NO || [UINavigationController instancesRespondToSelector:_floatingBarContainerProxySEL] == NO)
+		{
+			return;
+		}
+
+		static id (*_floatingBarContainerProxyFunc)(id, SEL) = reinterpret_cast<decltype(_floatingBarContainerProxyFunc)>(objc_msgSend);
+		Method m = LNSwizzleClassGetInstanceMethod(UINavigationController.class, @selector(topViewController));
+		class_addMethod(self, _effectiveFloatingBarContainerProxySEL, imp_implementationWithBlock(^ id (UINavigationController* _self) {
+			return _floatingBarContainerProxyFunc(_self, _floatingBarContainerProxySEL);
+		}), method_getTypeEncoding(m));
+	}
+}
 
 - (void)viewDidLayoutSubviews
 {
@@ -60,6 +85,11 @@
 
 + (LNPopupViewCorners)cornersForContentView:(LNPopupContentView*)contentView
 {
+	if(contentView.cornerValues)
+	{
+		return contentView.cornerValues.viewCornersValue;
+	}
+	
 	if(contentView.window != nil)
 	{
 		CGRect frameInWindow = [contentView.window convertRect:contentView.bounds fromView:contentView];
@@ -234,11 +264,36 @@
 		{
 			_LNPopupContentViewLayoutEmptyController* vc = (id)_layoutController.topViewController;
 			vc.preferredVerticalBarBehavior = _currentPopupContentViewController.preferredVerticalBarBehavior;
+			
+			BOOL isDisabled = _LNPopupResolvedVerticalBarBehavior(_currentPopupContentViewController) == UIVerticalBarBehaviorDisabled;
+			_LNPopupSetVerticalBarDisabled(_currentPopupContentViewController, isDisabled);
+			_LNPopupSetVerticalBarDisabled(_layoutController, isDisabled);
 		}
 #endif
 	}
 #endif
 }
+
+#if !TARGET_OS_MACCATALYST
+- (CGRect)_layoutControllerOptimalFrame
+{
+	CGRect rv = _contentView.frame;
+	
+	UIViewController* containerController = _currentPopupContentViewController.popupPresentationContainerViewController;
+	UIView* openView = containerController.view;
+	if(containerController.popupOpensOverSplitViewController && containerController.splitViewController != nil)
+	{
+		openView = containerController.splitViewController.view;
+	}
+	
+	if(openView != nil && self.window != nil && openView.window == self.window)
+	{
+		rv.origin.y = [self convertPoint:openView.bounds.origin fromView:openView].y;
+	}
+	
+	return rv;
+}
+#endif
 
 - (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
 {
@@ -281,7 +336,7 @@
 #if !TARGET_OS_MACCATALYST
 	if(LNPopupEnvironmentHasGlass())
 	{
-		_layoutController.view.frame = _contentView.frame;
+		_layoutController.view.frame = self._layoutControllerOptimalFrame;
 		[_layoutController.view _ln_removeInteractionsFromSubviewTree];
 	}
 #endif
@@ -296,7 +351,23 @@
 	
 	_currentPopupContentViewController = currentPopupContentViewController;
 	
+	[self _updateLayoutAxisBehaviorFromContentController];
+	
 	self.popupCloseButtonStyle = self.popupCloseButtonStyle;
+}
+
+- (void)setCloseButtonLayoutMargins:(NSValue *)closeButtonLayoutMargins
+{
+	_closeButtonLayoutMargins = closeButtonLayoutMargins;
+	
+	[self _repositionPopupCloseButtonAnimated:NO];
+}
+
+- (void)setCornerValues:(NSValue *)cornerValues
+{
+	_cornerValues = cornerValues;
+	
+	[self setNeedsLayout];
 }
 
 - (void)setPopupCloseButtonStyle:(LNPopupCloseButtonStyle)popupCloseButtonStyle
@@ -348,9 +419,9 @@
 			if(_popupCloseButtonTopConstraint == nil)
 			{
 				_popupCloseButtonTopConstraint = [self.popupCloseButton.topAnchor constraintEqualToAnchor:self.contentView.topAnchor];
-				
-				[NSLayoutConstraint activateConstraints:@[_popupCloseButtonTopConstraint]];
 			}
+
+			_popupCloseButtonTopConstraint.active = YES;
 			
 			if(_popupCloseButtonLeadingConstraint == nil)
 			{
@@ -416,6 +487,8 @@
 		_popupCloseButtonTrailingConstraint.active = NO;
 	};
 	
+	[self _updateLayoutAxisBehaviorFromContentController];
+	
 	BOOL hasVerticalEdge = NO;
 	
 #if defined(__IPHONE_27_1) && !TARGET_OS_MACCATALYST
@@ -463,20 +536,33 @@
 	CGFloat topConstant = 0.0;
 	CGFloat leadingConstant = 0.0;
 	CGFloat trailingConstant = 0.0;
+	if(self.closeButtonLayoutMargins != nil)
+	{
+		NSDirectionalEdgeInsets insets = self.closeButtonLayoutMargins.directionalEdgeInsetsValue;
+		
+		topConstant = insets.top;
+		leadingConstant = insets.leading;
+		trailingConstant = insets.trailing;
+	}
 #if TARGET_OS_MACCATALYST
-	_LNPopupCatalystMetrics* metrics = [_LNPopupCatalystHelper metricsForScene:self.window.windowScene];
-	topConstant = metrics.topConstant;
-	leadingConstant = metrics.leadingConstant;
-	trailingConstant = metrics.trailingConstant;
+	else
+	{
+		_LNPopupCatalystMetrics* metrics = [_LNPopupCatalystHelper metricsForScene:self.window.windowScene];
+		topConstant = metrics.topConstant;
+		leadingConstant = metrics.leadingConstant;
+		trailingConstant = metrics.trailingConstant;
+	}
 #else
-	if(LNPopupEnvironmentHasGlass())
+	else if(LNPopupEnvironmentHasGlass())
 	{
 		if(@available(iOS 26.0, *))
 		{
 			[UIView performWithoutAnimation:^{
-				_layoutController.view.frame = _contentView.frame;
+				_layoutController.view.frame = self._layoutControllerOptimalFrame;
 				[_layoutController.view layoutIfNeeded];
 			}];
+			
+			UIView* layoutView = _layoutController.view;
 			
 			BOOL hasVerticalBarEdge = NO;
 			CGRect leadingFrame;
@@ -490,11 +576,11 @@
 				UIView* view = [_LNPopupToolbar _viewForBarButtonItem:_leadingBarItem];
 				if(view.window == nil)
 				{
-					leadingFrame = [_layoutController.navigationBar.topItem.overflowPresentationSource frameInView:self];
+					leadingFrame = [_layoutController.navigationBar.topItem.overflowPresentationSource frameInView:layoutView];
 				}
 				else
 				{
-					leadingFrame = [self convertRect:view.bounds fromView:view];
+					leadingFrame = [layoutView convertRect:view.bounds fromView:view];
 				}
 				
 				leadingConstant = leadingFrame.origin.x - 4;
@@ -504,7 +590,7 @@
 #if defined(__IPHONE_27_2)
 					if(@available(iOS 27.2, *))
 					{
-						topConstant = [self edgeInsetsForLayoutRegion:[UIViewLayoutRegion layoutRegionForBarOnEdge:UIRectEdgeTop]].top;
+						topConstant = [layoutView edgeInsetsForLayoutRegion:[UIViewLayoutRegion layoutRegionForBarOnEdge:UIRectEdgeTop]].top;
 					}
 					else
 					{
@@ -524,9 +610,9 @@
 			if(hasVerticalBarEdge == NO)
 			{
 				UIView* leadingView = [_LNPopupToolbar _viewForBarButtonItem:_leadingBarItem];
-				leadingFrame = [self convertRect:leadingView.bounds fromView:leadingView];
+				leadingFrame = [layoutView convertRect:leadingView.bounds fromView:leadingView];
 				UIView* trailingView = [_LNPopupToolbar _viewForBarButtonItem:_trailingBarItem];
-				CGRect trailingFrame = [self convertRect:trailingView.bounds fromView:trailingView];
+				CGRect trailingFrame = [layoutView convertRect:trailingView.bounds fromView:trailingView];
 				
 				NSDirectionalEdgeInsets cornerAdaptionMargin = NSDirectionalEdgeInsetsZero;
 				
@@ -554,6 +640,7 @@
 				CGRect frameInWindow = [self.window convertRect:self.bounds fromView:self];
 				
 				insets.left -= frameInWindow.origin.x;
+				insets.right -= self.window.bounds.size.width - CGRectGetMaxX(frameInWindow);
 				
 				cornerAdaptionMargin = _LNDirectionalEdgeInsetsFromEdgeInsets(self, insets);
 				
@@ -572,6 +659,8 @@
 				
 				topConstant = leadingFrame.origin.y - 4;
 			}
+
+			topConstant = MAX(12, topConstant);
 		}
 	}
 	else
@@ -805,5 +894,21 @@
 
 - (void) notifyWhenInteractionChangesUsingBlock:(nonnull void (^)(id<UIViewControllerTransitionCoordinatorContext> _Nonnull))handler
 { }
+
+@end
+
+@implementation NSValue (LNPopupViewCornersSupport)
+
++ (NSValue*)valueWithViewCorners:(LNPopupViewCorners)corners
+{
+	return [NSValue valueWithBytes:&corners objCType:@encode(LNPopupViewCorners)];
+}
+
+- (LNPopupViewCorners)viewCornersValue
+{
+	LNPopupViewCorners rv = {};
+	[self getValue:&rv size:sizeof(LNPopupViewCorners)];
+	return rv;
+}
 
 @end
